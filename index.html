@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄时钟</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a0a; }
+  body {
+    font-family: -apple-system, 'Segoe UI', sans-serif;
+    display: flex; justify-content: center; align-items: center;
+    color: #eee; user-select: none;
+  }
+
+  .card { text-align: center; padding: 16px; }
+
+  .timer-ring { position: relative; width: 300px; height: 300px; margin: 0 auto 24px; }
+  svg { transform: rotate(-90deg); display: block; }
+  .ring-bg { fill: none; stroke: #222; stroke-width: 8; }
+  .ring-fg { fill: none; stroke: #ff6b6b; stroke-width: 8; stroke-linecap: round;
+    transition: stroke-dashoffset 0.3s linear; }
+  .time-display {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 3.6rem; font-variant-numeric: tabular-nums; letter-spacing: 3px;
+  }
+
+  h1 { font-size: 1.4rem; font-weight: 600; margin-bottom: 16px; color: #ff6b6b; letter-spacing: 3px; }
+
+  .mode-tabs { display: flex; gap: 8px; justify-content: center; margin-bottom: 20px; }
+  .mode-btn {
+    padding: 7px 18px; border-radius: 16px; border: 1px solid #333;
+    background: transparent; color: #999; cursor: pointer; font-size: 0.85rem;
+    transition: all 0.2s;
+  }
+  .mode-btn.active { background: #ff6b6b; border-color: #ff6b6b; color: #fff; }
+
+  .controls { display: flex; gap: 12px; justify-content: center; margin-bottom: 16px; }
+  button {
+    padding: 10px 30px; border-radius: 22px; border: none;
+    cursor: pointer; font-size: 1rem; transition: all 0.2s;
+  }
+  .btn-start { background: #ff6b6b; color: #fff; }
+  .btn-start:hover { background: #ee5a5a; }
+  .btn-pause { background: #f0ad4e; color: #111; }
+  .btn-reset { background: #333; color: #ccc; }
+  .btn-reset:hover { background: #444; }
+
+  .session-count { color: #555; font-size: 0.85rem; }
+  .session-count span { color: #ff6b6b; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="timer-ring">
+    <svg width="300" height="300" viewBox="0 0 300 300">
+      <circle class="ring-bg" cx="150" cy="150" r="142"/>
+      <circle class="ring-fg" cx="150" cy="150" r="142"
+        stroke-dasharray="892.21" stroke-dashoffset="0"/>
+    </svg>
+    <div class="time-display" id="time">30:00</div>
+  </div>
+
+  <h1>番茄时钟</h1>
+
+  <div class="mode-tabs">
+    <button class="mode-btn active" data-mode="work">工作 30分</button>
+    <button class="mode-btn" data-mode="break">休息 5分</button>
+  </div>
+
+  <div class="controls">
+    <button class="btn-start" id="btnStart" onclick="start()">开始</button>
+    <button class="btn-reset" id="btnReset" onclick="reset()">重置</button>
+  </div>
+
+  <div class="session-count">
+    今日完成 <span id="count">0</span> 个番茄
+  </div>
+</div>
+
+<script>
+const RING = 892.21;
+const TIMES = { work: 30 * 60, break: 5 * 60 };
+
+let mode = 'work';
+let totalSec = TIMES.work;
+let remaining = totalSec;
+let timer = null;
+let sessions = parseInt(localStorage.getItem('pomodoro_sessions') || 0);
+let today = new Date().toDateString();
+
+if (localStorage.getItem('pomodoro_date') !== today) {
+  sessions = 0;
+  localStorage.setItem('pomodoro_date', today);
+}
+document.getElementById('count').textContent = sessions;
+
+const ring = document.querySelector('.ring-fg');
+const display = document.getElementById('time');
+const btn = document.getElementById('btnStart');
+
+function fmt(t) {
+  const m = Math.floor(t / 60), s = t % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function draw() {
+  display.textContent = fmt(remaining);
+  ring.style.strokeDashoffset = RING * (1 - remaining / totalSec);
+}
+
+draw();
+
+document.querySelectorAll('.mode-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    if (timer) clearInterval(timer), timer = null;
+    document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    mode = b.dataset.mode;
+    totalSec = TIMES[mode];
+    remaining = totalSec;
+    btn.textContent = '开始';
+    btn.className = 'btn-start';
+    draw();
+  });
+});
+
+function start() {
+  if (timer) { pause(); return; }
+  btn.textContent = '暂停';
+  btn.className = 'btn-pause';
+  ring.style.transition = 'stroke-dashoffset 1s linear';
+  timer = setInterval(tick, 1000);
+  tick();
+}
+
+function tick() {
+  if (remaining <= 0) { done(); return; }
+  remaining--;
+  draw();
+}
+
+function pause() {
+  clearInterval(timer); timer = null;
+  btn.textContent = '开始';
+  btn.className = 'btn-start';
+  ring.style.transition = 'stroke-dashoffset 0.3s linear';
+}
+
+function reset() {
+  clearInterval(timer); timer = null;
+  remaining = totalSec;
+  btn.textContent = '开始';
+  btn.className = 'btn-start';
+  ring.style.transition = 'stroke-dashoffset 0.3s linear';
+  draw();
+}
+
+function done() {
+  clearInterval(timer); timer = null;
+  if (Notification.permission === 'default') Notification.requestPermission();
+  if (Notification.permission === 'granted') {
+    new Notification(mode === 'work' ? '工作完成！休息一下' : '休息结束！开始新的番茄');
+  }
+
+  if (mode === 'work') {
+    sessions++;
+    localStorage.setItem('pomodoro_sessions', sessions);
+    document.getElementById('count').textContent = sessions;
+  }
+
+  remaining = totalSec;
+  btn.textContent = '开始';
+  btn.className = 'btn-start';
+  ring.style.transition = 'stroke-dashoffset 0.3s linear';
+  draw();
+}
+</script>
+</body>
+</html>
